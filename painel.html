@@ -359,7 +359,24 @@ html { scroll-behavior:smooth; }
 .cfg-nota.ok{color:#0e7a5e}.cfg-nota.pend{color:#a05a00}
 .field small{font-size:.76rem;color:var(--text-2);line-height:1.4}
 </style>
-</head>
+<style>
+#hubRegs{background:white;border:1px solid var(--border);border-radius:16px;margin:0 0 20px;color:var(--navy);overflow:hidden}
+#hubRegs summary{cursor:pointer;display:flex;align-items:center;gap:12px;padding:16px;list-style:none;font-weight:700;font-size:15px}
+#hubRegs summary::-webkit-details-marker{display:none}
+#hubRegs summary:after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin-left:auto;flex:none}
+#hubRegs details[open]>summary:after,#hubRegs[open]>summary:after{transform:rotate(225deg)}
+#hubRegs summary span{min-width:0;overflow-wrap:anywhere}
+#hubRegs small{display:block;color:var(--text-2);font-size:12px;font-weight:500;margin-top:4px}
+#hubRegs svg{background:linear-gradient(140deg,#112f4a,#097777);border-radius:12px;padding:9px;flex:none}
+#hubTools{padding:0 14px 14px;display:flex;flex-wrap:wrap;gap:9px}
+#hubTools input,#hubTools select{min-width:0;flex:1 1 175px;border:1px solid var(--border);padding:10px;border-radius:10px;font:inherit;font-size:15px;background:white;color:inherit}
+#hubStatus{padding:0 16px 14px;font-size:13px}
+#hubRegs details{border-top:1px solid var(--border)}
+#hubRegs details[open]{background:#f4f9fa}
+#hubRegs dl{padding:0 16px 18px;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:14px}
+#hubRegs dt{color:var(--text-2);font-size:12px}
+#hubRegs dd{margin:3px 0 0;font-size:14px;overflow-wrap:anywhere}
+</style></head>
 <body>
 <header class="top">
   <div class="top-in">
@@ -387,6 +404,9 @@ html { scroll-behavior:smooth; }
 
   <!-- LISTA -->
   <div id="vLista" hidden>
+<details id="hubRegs"><summary><svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2M16 3a4 4 0 0 1 0 8m2 3q4 1 4 7"/></svg><span>Cadastros do Hub do Alergista<small>Contas, perfis profissionais e endereços</small></span></summary>
+<div id="hubTools"><input type="search" id="hubBusca" autocomplete="off" aria-label="Buscar cadastros" placeholder="Nome, e-mail, CRM, cidade…"><select id="hubFiltro" aria-label="Status do cadastro"><option value="">Todos os cadastros</option><option>Completo</option><option>Perfil incompleto</option><option>E-mail pendente</option></select><button class="btn btn-ghost btn-sm" id="hubReload">Atualizar</button></div>
+<div id="hubStatus" role="status"></div><div id="hubRows"></div></details>
     <div style="margin-bottom:18px">
       <p class="eyebrow">Demandas por tipo <span id="tipoLimpar" style="text-transform:none;letter-spacing:0;font-weight:600;color:var(--navy);cursor:pointer;margin-left:6px" hidden>· mostrar todas</span></p>
       <div class="cats" id="cats"></div>
@@ -706,6 +726,7 @@ function mostrarLista() { setView("lista"); }
 function mostrarConfig(){ setView("config"); carregarCfg(); }
 
 function setView(v) {
+  if(v!=="lista") document.getElementById("hubRegs").open=false;
   S.view = v;
   document.getElementById("vGate").hidden   = v !== "gate";
   document.getElementById("vLista").hidden  = v !== "lista";
@@ -1318,5 +1339,46 @@ async function baixarPdfRel(id, btn){
   } finally { btn.disabled = false; btn.textContent = txt; }
 }
 </script>
-</body>
+<script>
+(()=>{
+ const by=id=>document.getElementById(id),box=by('hubRegs'),rows=by('hubRows'),info=by('hubStatus'),search=by('hubBusca'),filter=by('hubFiltro');
+ let users=[],seq=0,ready=false;
+ const status=u=>!u.confirmado?'E-mail pendente':u.completo?'Completo':'Perfil incompleto';
+ const date=v=>v?new Date(v).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):'—';
+ const norm=v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const fields={nome:'Nome completo',email:'E-mail',telefone:'Telefone',estudante:'Estudante',area:'Área da saúde',outra_area:'Outra área',crm:'CRM',uf_crm:'UF do CRM',especialista:'Especialista',especialidade:'Especialidade',possui_rqe:'Possui RQE',rqe:'RQE',cep:'CEP',logradouro:'Logradouro',numero:'Número',complemento:'Complemento',bairro:'Bairro',cidade:'Cidade',uf:'Estado',criado:'Cadastro',confirmado:'Confirmação do e-mail',ultimo:'Último acesso'};
+ function render(){
+  if(!ready)return;
+  const q=norm(search.value.trim());
+  const list=users.filter(u=>(!filter.value||status(u)===filter.value)&&norm(Object.values(u).join(' ')).includes(q));
+  info.textContent=list.length+' de '+users.length+' cadastros · Horário de Brasília';
+  rows.innerHTML=list.map(u=>{
+    const data=Object.entries(fields).map(([k,label])=>{
+      const v=u[k],value=['criado','confirmado','ultimo'].includes(k)?date(v):v===true?'Sim':v===false?'Não':v??'—';
+      return '<div><dt>'+label+'</dt><dd>'+esc(value===''?'—':value)+'</dd></div>';
+    }).join('');
+    return '<details name="hubFicha"><summary><span>'+esc(u.nome||u.email)+'<small>'+esc([u.nome?u.email:'',u.outra_area||u.area,status(u)].filter(Boolean).join(' · '))+'</small></span></summary><dl>'+data+'</dl></details>';
+  }).join('');
+ }
+ async function load(){
+  const n=++seq;
+  users=[];ready=false;rows.replaceChildren();info.textContent='';
+  if(!box.open){search.value='';filter.value='';return}
+  info.textContent='Carregando cadastros…';
+  try{
+    const result=[];
+    while(true){
+      const page=await API.req(BASE+'-cadastros-hub?inicio='+result.length,{token:S.token});
+      if(n!==seq||!box.open)return;
+      if(!Array.isArray(page))throw Error();
+      result.push(...page);
+      if(page.length<200)break;
+    }
+    users=result;ready=true;render();
+  }catch(e){if(n===seq)info.textContent=[401,403].includes(e.status)?'Acesso restrito ao painel médico.':'Falha ao carregar os cadastros. Toque em Atualizar.'}
+ }
+ box.ontoggle=load;by('hubReload').onclick=load;search.oninput=render;filter.onchange=render;
+ window.addEventListener('pagehide',()=>{box.open=false;load()});
+})();
+</script></body>
 </html>
